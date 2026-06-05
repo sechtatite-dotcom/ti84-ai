@@ -3,9 +3,10 @@
 #include <CBL2.h>
 #include <TIVar.h>
 
+#include "battery_manager.h"
 #include "camera.h"
 #include "config.h"
-#include "openai_client.h"
+#include "gemini_client.h"
 #include "program_data.h"
 #include "wifi_manager.h"
 
@@ -25,7 +26,7 @@ constexpr uint8_t kTiCmdSkip = 0x36;
 constexpr uint8_t kTiCmdClearToSend = 0x09;
 constexpr uint8_t kTiCmdData = 0x15;
 constexpr uint8_t kTiCmdEndOfTransmission = 0x92;
-constexpr unsigned long kEotAckTimeoutUs = 5000000UL;  // Calculator may pause while writing flash.
+constexpr unsigned long kEotAckTimeoutUs = 5000000UL;
 
 enum class PendingTextCommand : uint8_t {
     None = 0,
@@ -128,7 +129,6 @@ void saveCurrentResponseAsPrevious() {
     for (int i = 0; i < kMaxResponseLines; i++) {
         previousResponseLines[i] = responseLines[i];
     }
-    previousConversationResponseId = OpenAI::conversationResponseId();
     previousResponseAvailable = previousTotalResponseLines > 0;
 }
 
@@ -136,11 +136,13 @@ void acceptUnlock() {
     unlocked = true;
     unlockArmed = true;
     resetUnlockedSessionState();
+    BatteryManager::recordActivity();
 }
 
 void refreshUnlockWindow() {
     unlockArmed = true;
     resetUnlockedSessionState();
+    BatteryManager::recordActivity();
 }
 
 void queueResponse(const String &value) {
@@ -417,9 +419,6 @@ void restorePreviousResponse() {
     std::swap(totalResponseLines, previousTotalResponseLines);
     swapDisplayLineArrays(responseLines, previousResponseLines);
 
-    const String currentConversationResponseId = OpenAI::conversationResponseId();
-    OpenAI::setConversationResponseId(previousConversationResponseId);
-    previousConversationResponseId = currentConversationResponseId;
     previousResponseAvailable = previousTotalResponseLines > 0;
 
     queueCurrentWindow();
@@ -436,16 +435,12 @@ void cmdConnect() {
         return;
     }
     if (WifiManager::isConnectPending()) {
-        // Already connecting; don't queue anything so TI-BASIC poll loop
-        // keeps spinning on "READY" until pollConnect() delivers the result.
         return;
     }
 
     if (!WifiManager::beginConnect()) {
         queueError("NO WIFI CFG");
     }
-    // No response queued -- pollConnect() in loop() will queue
-    // "CONNECTED" or "WIFI FAILED" when the handshake finishes.
 }
 
 void cmdDisconnect() {
@@ -459,6 +454,8 @@ void cmdConfigure() {
 }
 
 void cmdSnapSolve() {
+    BatteryManager::recordActivity();
+    
     if (!WifiManager::isConnected()) {
         queueError("NO WIFI");
         return;
@@ -470,12 +467,14 @@ void cmdSnapSolve() {
         return;
     }
 
-    Serial.println("Sending to OpenAI vision...");
-    setResponse(OpenAI::solveImage(imageBase64));
+    Serial.println("Sending to Gemini vision...");
+    setResponse(Gemini::solveImage(imageBase64));
     queueCurrentWindow();
 }
 
 void cmdScrollDown() {
+    BatteryManager::recordActivity();
+    
     if (totalResponseLines <= 0) {
         queueError("NO RESPONSE");
         return;
@@ -488,6 +487,8 @@ void cmdScrollDown() {
 }
 
 void cmdScrollUp() {
+    BatteryManager::recordActivity();
+    
     if (totalResponseLines <= 0) {
         queueError("NO RESPONSE");
         return;
@@ -500,6 +501,8 @@ void cmdScrollUp() {
 }
 
 void handleTextPrompt(const String &text, bool isReply) {
+    BatteryManager::recordActivity();
+    
     if (!WifiManager::isConnected()) {
         queueError("NO WIFI");
         return;
@@ -515,7 +518,7 @@ void handleTextPrompt(const String &text, bool isReply) {
     if (isReply) {
         saveCurrentResponseAsPrevious();
     }
-    setResponse(isReply ? OpenAI::reply(text) : OpenAI::ask(text));
+    setResponse(isReply ? Gemini::reply(text) : Gemini::ask(text));
     queueCurrentWindow();
 }
 
@@ -656,9 +659,13 @@ int onRequest(uint8_t type, enum Endpoint model, int *headerLen, int *dataLen, d
 void setup() {
     Serial.begin(115200);
     delay(3000);
-    Serial.println("\n=== TI-84 AI Firmware ===");
+    Serial.println("\n=== TI-84 AI Firmware (Gemini + Battery) ===");
     Serial.printf("PIN_TIP=%d, PIN_RING=%d\n", PIN_TIP, PIN_RING);
     Serial.flush();
+
+    // Initialize battery manager
+    BatteryManager::init();
+    BatteryManager::setDeepsleepEnabled(DEFAULT_DEEPSLEEP_ENABLED);
 
     Serial.println("Loading credentials...");
     WifiManager::loadCredentials();
@@ -685,6 +692,7 @@ void loop() {
     const unsigned long now = millis();
     if (now - lastHeartbeat >= kHeartbeatIntervalMs) {
         lastHeartbeat = now;
+        BatteryManager::logStatus();
         Serial.printf("[%lus] alive, unlocked=%d wifi=%d pending=%d\n",
                       now / 1000, unlocked, WiFi.status(), WifiManager::isConnectPending());
     }
@@ -710,4 +718,7 @@ void loop() {
         startConfigFlag = false;
         WifiManager::startConfigPortal();
     }
+
+    // Handle deep sleep and battery management
+    BatteryManager::handleIdleTimeout();
 }
