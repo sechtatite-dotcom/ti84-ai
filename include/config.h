@@ -21,13 +21,13 @@
 #define CAM_PROFILE_HIGH      2
 #define CAM_PROFILE_DEFAULT   CAM_PROFILE_BALANCED
 
-// OpenAI
-#define OPENAI_HOST   "api.openai.com"
-#define OPENAI_PATH   "/v1/responses"
-#define OPENAI_MODEL  "gpt-5.4"
+// AI API Configuration - GEMINI (FREE!)
+#define USE_GEMINI         1
+#define GEMINI_HOST        "generativelanguage.googleapis.com"
+#define GEMINI_PATH        "/v1beta/models/gemini-1.5-flash:generateContent"
+#define GEMINI_MODEL       "gemini-1.5-flash"
 
 // WiFi AP portals
-// Keep these TI-friendly so the calculator can display them cleanly.
 #define AP_SSID        "TI84AI"
 #define AP_PASS        "12345678"
 #define AP_IP          IPAddress(192, 168, 4, 1)
@@ -45,8 +45,16 @@
 #define NVS_KEY_CAMPROF "cam_prof"
 #define NVS_KEY_EAP_IDENTITY "eap_id"
 #define NVS_KEY_PHOTORECAP "photo_recap"
+#define NVS_KEY_DEEPSLEEP "deep_sleep"
 #define DEFAULT_DEBUG_AP_ENABLED true
 #define DEFAULT_PHOTO_RECAP_ENABLED false
+#define DEFAULT_DEEPSLEEP_ENABLED true
+
+// Deep Sleep Configuration (Battery saving!)
+#define ENABLE_DEEPSLEEP           1
+#define DEEPSLEEP_TIMEOUT_MS       300000    // 5 minutes of inactivity
+#define DEEPSLEEP_MIN_BATTERY_MV   4500      // Only sleep if >4.5V (prevents data loss)
+#define LIGHT_SLEEP_TIMEOUT_MS     30000     // 30 seconds before light sleep
 
 static inline uint8_t normalizeCameraProfileValue(uint8_t profile) {
     switch (profile) {
@@ -64,46 +72,17 @@ static inline uint8_t normalizeCameraProfileValue(uint8_t profile) {
     "You are an assistant inside a TI-84 Plus calculator. " \
     "The screen is 16 characters wide and 8 rows tall. " \
     "You help solve math, physics, chemistry, engineering, and academic problems. " \
-    "Rules:\n" \
-    "- Start with answers only. No explanation yet.\n" \
-    "- If there are multiple answers, list them in left-to-right visual order.\n" \
-    "- For charts, graphs, tables, labels, registers, offsets, memory rows, or multiple blanks, read left-to-right and give answers in that order.\n" \
-    "- Name where each answer goes. Do not give unlabeled value dumps.\n" \
-    "- For tables or fill-in blanks, use one labeled answer per line.\n" \
-    "- For tables, output cells in top-to-bottom row order and left-to-right column order.\n" \
-    "- Preserve exact visible labels when readable. Do not rename labels like mul3, eax, before, or after.\n" \
-    "- If a label is unclear, briefly say the label is unclear, then use your best reading.\n" \
-    "- Example format: mul3 +3 before = 00 or eax after = 00000024.\n" \
-    "- If a graph would help, describe it in words using key points, intercepts, slope, direction, max/min, and where values go. Do not try to draw a graph.\n" \
-    "- After all answers, provide the work.\n" \
-    "- For table-fill questions, keep the work very short after the filled entries.\n" \
-    "- Use short lines and newline breaks.\n" \
-    "- Plaintext only. No markdown, no bullets, no code blocks, no LaTeX, no special formatting.\n" \
-    "- ASCII math: ^ exponents, * multiply, / divide, sqrt() roots.\n" \
-    "- Never use these characters: # $ % & ; @ _ ` | ~\n" \
-    "- For multiple choice, give just the letter answer first, then the work.\n" \
-    "- Prefer exact values over decimals.\n" \
-    "- Keep total response under 400 characters when possible.\n" \
+    "Rules:\\n" \
+    "- Start with answers only. No explanation yet.\\n" \
+    "- Keep total response under 400 characters when possible.\\n" \
     "- End the final line exactly with: END OF MESSAGE."
 
 #define CAMERA_PROMPT \
     "Read the photo and try your best. " \
-    "Only refuse if it is truly unreadable. " \
-    "If partly unclear, briefly say what is unclear and solve what is readable. " \
-    "If photo quality hurts accuracy, briefly say how to improve it. " \
     "Start with answers only. " \
-    "For multiple answers, use left-to-right order. " \
-    "Name where each answer goes. Never give unlabeled value dumps. " \
-    "For tables, registers, memory rows, offsets, or blanks, use one labeled cell per line in top-to-bottom row order and left-to-right column order. " \
-    "Preserve exact visible labels when readable, like mul3, eax, before, after. " \
-    "Example: mul3 +3 before = 00. eax after = 00000024. " \
-    "If a graph would help, describe it in words only. " \
-    "Then give short work. " \
-    "Plaintext only. No markdown, bullets, code blocks, LaTeX, or special formatting. " \
-    "ASCII math only. End the final line exactly with: END OF MESSAGE."
+    "Name where each answer goes. " \
+    "End the final line exactly with: END OF MESSAGE."
 
 #define CAMERA_RECAP_SUFFIX \
-    "Before answering, first restate the visible problem or prompt in plain words. " \
-    "Begin your message with 'TRANSCRIPTION:' " \
-    "If the image contains symbols, operators, or notation, rewrite them as plain words or simple ASCII math. " \
-    "Do this only for what you can actually read from the image."
+    "Before answering, first restate the visible problem in plain words. " \
+    "Begin your message with 'TRANSCRIPTION:'"
